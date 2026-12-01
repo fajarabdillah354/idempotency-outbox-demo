@@ -1,0 +1,41 @@
+### Lihat kondisi sistem
+GET http://localhost:8080/api/demo/state
+
+### Kosongkan semua data
+POST http://localhost:8080/api/demo/reset
+
+### --- SKENARIO A: retry ---
+
+### Naive: jalankan ini DUA KALI, lalu cek state. gatewayCharges jadi 2.
+POST http://localhost:8080/api/naive/payments
+Content-Type: application/json
+
+{ "orderId": "ORD-001", "amount": 150000 }
+
+### Aman: jalankan ini DUA KALI. gatewayCharges tetap 1, yang kedua replayed = true.
+POST http://localhost:8080/api/payments
+Content-Type: application/json
+Idempotency-Key: 7f3a9c1e-0001
+
+{ "orderId": "ORD-002", "amount": 150000 }
+
+### --- SKENARIO B: aplikasi mati sebelum kirim event ---
+
+### Naive: balasannya error 500. Pembayaran tercatat, tapi struk tidak pernah dibuat.
+POST http://localhost:8080/api/naive/payments?crashBeforePublish=true
+Content-Type: application/json
+
+{ "orderId": "ORD-003", "amount": 150000 }
+
+### --- SKENARIO C: event terkirim dua kali ---
+
+### 1. Suruh kurir crash setelah mengirim event berikutnya
+POST http://localhost:8080/api/demo/relay/crash-next
+
+### 2. Bayar. Tunggu beberapa detik, lalu cek state:
+###    brokerDeliveries naik 2, tapi receipts cuma naik 1.
+POST http://localhost:8080/api/payments
+Content-Type: application/json
+Idempotency-Key: 7f3a9c1e-0002
+
+{ "orderId": "ORD-004", "amount": 150000 }
